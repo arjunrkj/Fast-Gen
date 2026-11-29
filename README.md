@@ -2,8 +2,8 @@
 
 Distributed text-to-image application comparing **Stable Diffusion 1.5 (DDIM, 30 steps)** against **FastGen (LCM-LoRA, 4 steps)**.
 
-- **Frontend:** Streamlit (local or Streamlit Community Cloud).
-- **Backend:** FastAPI on GPU (Google Colab + ngrok, or 24/7 serverless on Modal).
+- **Frontend:** Streamlit running locally on your machine.
+- **Backend:** FastAPI running on a Google Colab GPU, exposed via ngrok.
 
 ---
 
@@ -11,7 +11,7 @@ Distributed text-to-image application comparing **Stable Diffusion 1.5 (DDIM, 30
 
 ```
 FastGen/
-├── backend/         # FastAPI server, model loader, generator, metrics, schemas, modal_app.py
+├── backend/         # FastAPI server, model loader, generator, metrics, schemas
 ├── frontend/        # Streamlit UI and HTTP API client
 ├── colab/           # FastGen_Backend_Launcher.ipynb (run on Google Colab)
 ├── notebooks/       # Original Phase 3 benchmark notebook
@@ -21,7 +21,7 @@ FastGen/
 
 ---
 
-## Option A: Run Locally + Google Colab GPU
+## How to Run
 
 ### 1. Add Secrets in Google Colab
 
@@ -67,36 +67,6 @@ streamlit run app.py
 ```
 
 Open http://localhost:8501 in your browser.
-
----
-
-## Option B: 24/7 Free Deployment (Modal + Streamlit Community Cloud)
-
-Modal provides a permanent HTTPS endpoint on a T4 GPU that scales to zero when idle (covered by its free monthly starter credits for low usage).
-
-### 1. Deploy the Backend to Modal
-
-```powershell
-pip install modal
-modal setup
-modal secret create fastgen-secrets FASTGEN_API_KEY=your_same_random_secret
-modal deploy backend/modal_app.py
-```
-
-Copy the permanent `https://...modal.run` URL printed after deployment.
-
-### 2. Deploy the Frontend to Streamlit Community Cloud
-
-1. Go to https://share.streamlit.io and connect your GitHub repository (`arjunrkj/Fast-Gen`).
-2. Set **Main file path** to `frontend/app.py`.
-3. In **Advanced settings -> Secrets**, add:
-
-```toml
-FASTGEN_BACKEND_URL = "https://your-app--fastgen-api-fastapi-entrypoint.modal.run"
-FASTGEN_API_KEY = "your_same_random_secret"
-```
-
-4. Click **Deploy**.
 
 ---
 
