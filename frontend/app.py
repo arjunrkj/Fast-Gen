@@ -1,14 +1,11 @@
 """
 frontend/app.py
 ────────────────
-FastGen Streamlit frontend — Phase 4.
-
-Communicates exclusively with the FastAPI backend via HTTP.
-Never imports torch, diffusers, or any ML library.
-Reads FASTGEN_BACKEND_URL and FASTGEN_API_KEY from environment / .env file.
+FastGen Streamlit frontend — GTA 6 theme edition.
 """
 from __future__ import annotations
 
+import io as _io
 import os
 import time
 
@@ -16,14 +13,13 @@ import streamlit as st
 from dotenv import load_dotenv
 from PIL import Image
 
-# Load .env on startup (safe if file missing)
 load_dotenv()
 
 import api_client
 from api_client import BackendError
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  PAGE CONFIG  (must be first Streamlit call)
+#  PAGE CONFIG
 # ══════════════════════════════════════════════════════════════════════════════
 st.set_page_config(
     page_title="FastGen — AI Image Studio",
@@ -33,32 +29,34 @@ st.set_page_config(
 )
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  GLOBAL CSS  — dark glass-morphism theme + animations
+#  GTA 6 THEME CSS
+#  Palette: deep violet-black bg · hot pink accent · cyan/turquoise secondary
+#           neon lime highlight · coral orange tertiary
 # ══════════════════════════════════════════════════════════════════════════════
 st.markdown("""
 <style>
-/* ── Google Fonts ───────────────────────────────────────────────── */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;600;700&display=swap');
 
-/* ── Root variables ─────────────────────────────────────────────── */
 :root {
-  --bg-dark:       #0d0f1a;
-  --bg-panel:      #13162a;
-  --bg-glass:      rgba(255,255,255,0.04);
-  --accent:        #7c5cfc;
-  --accent-light:  #a78bfa;
-  --accent-glow:   rgba(124,92,252,0.35);
-  --teal:          #22d3ee;
-  --teal-glow:     rgba(34,211,238,0.3);
-  --green:         #4ade80;
-  --red:           #f87171;
-  --text-primary:  #f1f5f9;
-  --text-muted:    #94a3b8;
-  --border:        rgba(255,255,255,0.08);
+  --bg-dark:       #0d0019;
+  --bg-panel:      #180030;
+  --bg-glass:      rgba(255,0,110,0.04);
+  --accent:        #ff006e;
+  --accent-light:  #ff4ecd;
+  --accent-glow:   rgba(255,0,110,0.40);
+  --cyan:          #00f5d4;
+  --cyan-glow:     rgba(0,245,212,0.30);
+  --lime:          #c8ff00;
+  --coral:         #ff6b35;
+  --green:         #00f5a0;
+  --red:           #ff4444;
+  --text-primary:  #fdf0ff;
+  --text-muted:    #b48ec0;
+  --border:        rgba(255,0,110,0.15);
   --radius:        16px;
 }
 
-/* ── App shell ─────────────────────────────────────────────────── */
+/* ── App shell ─────────────────────────────────────────────────────── */
 html, body, [data-testid="stAppViewContainer"] {
   background: var(--bg-dark) !important;
   font-family: 'Inter', sans-serif;
@@ -71,20 +69,21 @@ html, body, [data-testid="stAppViewContainer"] {
 [data-testid="stHeader"] { background: transparent !important; }
 footer { visibility: hidden; }
 
-/* ── Animated gradient hero banner ────────────────────────────── */
+/* ── Animated hero banner ───────────────────────────────────────────── */
 @keyframes gradientShift {
   0%   { background-position: 0% 50%; }
   50%  { background-position: 100% 50%; }
   100% { background-position: 0% 50%; }
 }
 .hero-banner {
-  background: linear-gradient(135deg, #1e1b4b, #312e81, #0f172a, #1e3a5f, #0f172a);
+  background: linear-gradient(135deg,
+    #1a003a, #33003d, #0d0019, #2a001a, #001a2e, #0d0019);
   background-size: 400% 400%;
   animation: gradientShift 10s ease infinite;
   border-radius: var(--radius);
   padding: 2.5rem 2rem 2rem;
   margin-bottom: 1.5rem;
-  border: 1px solid var(--border);
+  border: 1px solid rgba(255,0,110,0.25);
   position: relative;
   overflow: hidden;
 }
@@ -92,8 +91,10 @@ footer { visibility: hidden; }
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 20% 50%, var(--accent-glow) 0%, transparent 60%),
-              radial-gradient(ellipse at 80% 20%, var(--teal-glow) 0%, transparent 50%);
+  background:
+    radial-gradient(ellipse at 15% 60%, rgba(255,0,110,0.30) 0%, transparent 55%),
+    radial-gradient(ellipse at 85% 20%, rgba(0,245,212,0.20) 0%, transparent 50%),
+    radial-gradient(ellipse at 50% 100%, rgba(200,255,0,0.10) 0%, transparent 50%);
   pointer-events: none;
 }
 .hero-title {
@@ -102,7 +103,7 @@ footer { visibility: hidden; }
   font-weight: 700;
   letter-spacing: -0.5px;
   margin: 0;
-  background: linear-gradient(90deg, #fff 0%, var(--accent-light) 50%, var(--teal) 100%);
+  background: linear-gradient(90deg, #fff 0%, #ff4ecd 40%, #00f5d4 75%, #c8ff00 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -122,14 +123,14 @@ footer { visibility: hidden; }
   letter-spacing: 0.5px;
   text-transform: uppercase;
 }
-.badge-purple { background: rgba(124,92,252,0.2); color: var(--accent-light); border: 1px solid rgba(124,92,252,0.4); }
-.badge-teal   { background: rgba(34,211,238,0.15); color: var(--teal); border: 1px solid rgba(34,211,238,0.3); }
-.badge-green  { background: rgba(74,222,128,0.15); color: var(--green); border: 1px solid rgba(74,222,128,0.3); }
+.badge-pink  { background: rgba(255,0,110,0.18); color: #ff4ecd; border: 1px solid rgba(255,0,110,0.40); }
+.badge-cyan  { background: rgba(0,245,212,0.12); color: var(--cyan); border: 1px solid rgba(0,245,212,0.30); }
+.badge-lime  { background: rgba(200,255,0,0.12); color: var(--lime); border: 1px solid rgba(200,255,0,0.30); }
 
-/* ── Status pill ──────────────────────────────────────────────── */
+/* ── Status pill ────────────────────────────────────────────────────── */
 @keyframes pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(74,222,128,0.6); }
-  50%       { box-shadow: 0 0 0 6px rgba(74,222,128,0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(0,245,160,0.6); }
+  50%       { box-shadow: 0 0 0 6px rgba(0,245,160,0); }
 }
 .status-pill {
   display: inline-flex;
@@ -140,14 +141,14 @@ footer { visibility: hidden; }
   font-size: 0.8rem;
   font-weight: 600;
 }
-.status-ok   { background: rgba(74,222,128,0.12); color: var(--green);  border: 1px solid rgba(74,222,128,0.35); }
-.status-err  { background: rgba(248,113,113,0.12); color: var(--red);   border: 1px solid rgba(248,113,113,0.35); }
-.status-warn { background: rgba(251,191,36,0.12);  color: #fbbf24;      border: 1px solid rgba(251,191,36,0.35); }
+.status-ok   { background: rgba(0,245,160,0.10); color: var(--green);  border: 1px solid rgba(0,245,160,0.35); }
+.status-err  { background: rgba(255,68,68,0.12); color: var(--red);    border: 1px solid rgba(255,68,68,0.35); }
+.status-warn { background: rgba(200,255,0,0.10); color: var(--lime);   border: 1px solid rgba(200,255,0,0.30); }
 .dot-animate { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 1.5s infinite; }
 
-/* ── Glass cards ─────────────────────────────────────────────── */
+/* ── Glass cards ────────────────────────────────────────────────────── */
 .glass-card {
-  background: var(--bg-glass);
+  background: rgba(255,0,110,0.04);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 1.25rem 1.5rem;
@@ -174,14 +175,14 @@ footer { visibility: hidden; }
   margin-left: 0.3rem;
 }
 
-/* ── Speedup highlight ───────────────────────────────────────── */
+/* ── Speedup highlight ──────────────────────────────────────────────── */
 @keyframes countUp {
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 .speedup-box {
-  background: linear-gradient(135deg, rgba(124,92,252,0.15), rgba(34,211,238,0.1));
-  border: 1px solid rgba(124,92,252,0.3);
+  background: linear-gradient(135deg, rgba(255,0,110,0.12), rgba(0,245,212,0.08));
+  border: 1px solid rgba(255,0,110,0.30);
   border-radius: var(--radius);
   padding: 1.5rem;
   text-align: center;
@@ -191,37 +192,41 @@ footer { visibility: hidden; }
   font-family: 'Space Grotesk', sans-serif;
   font-size: 3.2rem;
   font-weight: 700;
-  background: linear-gradient(90deg, var(--accent-light), var(--teal));
+  background: linear-gradient(90deg, var(--accent-light), var(--cyan), var(--lime));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 .speedup-label { color: var(--text-muted); font-size: 0.9rem; margin-top: 0.2rem; }
 
-/* ── Image reveal animation ──────────────────────────────────── */
+/* ── Image reveal ───────────────────────────────────────────────────── */
 @keyframes revealUp {
   from { opacity: 0; transform: translateY(20px) scale(0.98); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 .img-reveal { animation: revealUp 0.55s cubic-bezier(0.16,1,0.3,1); }
 
-/* ── Progress shimmer ────────────────────────────────────────── */
+/* ── Shimmer loading bar ────────────────────────────────────────────── */
 @keyframes shimmer {
   0%   { background-position: -400px 0; }
   100% { background-position: 400px 0; }
 }
 .shimmer-bar {
-  height: 4px;
+  height: 3px;
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--bg-glass) 25%, var(--accent) 50%, var(--bg-glass) 75%);
-  background-size: 400px 4px;
-  animation: shimmer 1.4s infinite linear;
+  background: linear-gradient(90deg,
+    rgba(255,0,110,0.1) 25%,
+    var(--accent) 50%,
+    rgba(0,245,212,0.6) 65%,
+    rgba(255,0,110,0.1) 75%);
+  background-size: 400px 3px;
+  animation: shimmer 1.2s infinite linear;
   margin: 0.5rem 0 1rem;
 }
 
-/* ── Buttons ─────────────────────────────────────────────────── */
+/* ── Buttons ────────────────────────────────────────────────────────── */
 .stButton > button {
-  background: linear-gradient(135deg, var(--accent), #5b21b6) !important;
+  background: linear-gradient(135deg, var(--accent), #8b004a) !important;
   color: #fff !important;
   border: none !important;
   border-radius: 10px !important;
@@ -235,17 +240,31 @@ footer { visibility: hidden; }
 .stButton > button:hover {
   transform: translateY(-2px) !important;
   box-shadow: 0 8px 30px var(--accent-glow) !important;
-  background: linear-gradient(135deg, #9d79ff, var(--accent)) !important;
+  background: linear-gradient(135deg, #ff3d8a, var(--accent)) !important;
 }
 .stButton > button:active { transform: translateY(0) !important; }
 
-/* ── Inputs ──────────────────────────────────────────────────── */
+/* ── Download button ────────────────────────────────────────────────── */
+[data-testid="stDownloadButton"] > button {
+  background: rgba(0,245,212,0.08) !important;
+  color: var(--cyan) !important;
+  border: 1px solid rgba(0,245,212,0.30) !important;
+  border-radius: 10px !important;
+  font-weight: 600 !important;
+  transition: all 0.2s ease !important;
+  box-shadow: none !important;
+}
+[data-testid="stDownloadButton"] > button:hover {
+  background: rgba(0,245,212,0.14) !important;
+  transform: translateY(-1px) !important;
+}
+
+/* ── Inputs ─────────────────────────────────────────────────────────── */
 .stTextArea textarea, .stTextInput input, .stNumberInput input {
-  background: rgba(255,255,255,0.05) !important;
+  background: rgba(255,0,110,0.05) !important;
   border: 1px solid var(--border) !important;
   border-radius: 10px !important;
   color: var(--text-primary) !important;
-  font-family: 'Inter', sans-serif !important;
   transition: border-color 0.2s ease !important;
 }
 .stTextArea textarea:focus, .stTextInput input:focus, .stNumberInput input:focus {
@@ -253,28 +272,23 @@ footer { visibility: hidden; }
   box-shadow: 0 0 0 2px var(--accent-glow) !important;
 }
 
-/* ── Radio buttons ───────────────────────────────────────────── */
+/* ── Radio ──────────────────────────────────────────────────────────── */
 .stRadio > div { gap: 0.5rem !important; }
 .stRadio label {
-  background: rgba(255,255,255,0.04) !important;
+  background: rgba(255,0,110,0.04) !important;
   border: 1px solid var(--border) !important;
   border-radius: 10px !important;
   padding: 0.5rem 1rem !important;
   transition: all 0.2s ease !important;
   cursor: pointer !important;
 }
-.stRadio label:hover { border-color: var(--accent) !important; background: rgba(124,92,252,0.08) !important; }
+.stRadio label:hover { border-color: var(--accent) !important; background: rgba(255,0,110,0.09) !important; }
 
-/* ── Divider ─────────────────────────────────────────────────── */
+/* ── Misc ───────────────────────────────────────────────────────────── */
 hr { border-color: var(--border) !important; margin: 1rem 0 !important; }
-
-/* ── Error / warning boxes ───────────────────────────────────── */
-.stAlert { border-radius: var(--radius) !important; }
-
-/* ── Spinner override ────────────────────────────────────────── */
 .stSpinner > div { border-top-color: var(--accent) !important; }
 
-/* ── Section headers ─────────────────────────────────────────── */
+/* ── Section headers ────────────────────────────────────────────────── */
 .section-header {
   font-family: 'Space Grotesk', sans-serif;
   font-size: 1.1rem;
@@ -292,7 +306,7 @@ hr { border-color: var(--border) !important; margin: 1rem 0 !important; }
   background: var(--border);
 }
 
-/* ── Comparison image labels ─────────────────────────────────── */
+/* ── Pipeline labels ────────────────────────────────────────────────── */
 .pipeline-label {
   font-size: 0.78rem;
   font-weight: 600;
@@ -303,10 +317,10 @@ hr { border-color: var(--border) !important; margin: 1rem 0 !important; }
   border-radius: 6px;
   display: inline-block;
 }
-.label-baseline { background: rgba(99,102,241,0.2); color: #a5b4fc; }
-.label-fastgen  { background: rgba(34,211,238,0.15); color: var(--teal); }
+.label-baseline { background: rgba(255,107,53,0.18); color: #ff8c5a; }
+.label-fastgen  { background: rgba(0,245,212,0.12); color: var(--cyan); }
 
-/* ── Sidebar labels ──────────────────────────────────────────── */
+/* ── Sidebar ────────────────────────────────────────────────────────── */
 [data-testid="stSidebar"] .stMarkdown h3 {
   font-family: 'Space Grotesk', sans-serif;
   font-size: 0.95rem;
@@ -321,13 +335,7 @@ hr { border-color: var(--border) !important; margin: 1rem 0 !important; }
 # ══════════════════════════════════════════════════════════════════════════════
 #  HELPERS
 # ══════════════════════════════════════════════════════════════════════════════
-
-def _fmt_time(seconds: float) -> str:
-    return f"{seconds:.2f}s"
-
-
 def _check_backend() -> dict | None:
-    """Return health dict or None on error. Caches for 10 s."""
     try:
         api_client.reload_env()
         return api_client.health_check()
@@ -338,43 +346,36 @@ def _check_backend() -> dict | None:
 # ══════════════════════════════════════════════════════════════════════════════
 #  SESSION STATE
 # ══════════════════════════════════════════════════════════════════════════════
-if "last_result" not in st.session_state:
-    st.session_state.last_result = None
-if "last_compare" not in st.session_state:
-    st.session_state.last_compare = None
-if "health" not in st.session_state:
-    st.session_state.health = None
-if "health_ts" not in st.session_state:
-    st.session_state.health_ts = 0.0
+if "last_result"  not in st.session_state: st.session_state.last_result  = None
+if "last_compare" not in st.session_state: st.session_state.last_compare = None
+if "health"       not in st.session_state: st.session_state.health       = None
+if "health_ts"    not in st.session_state: st.session_state.health_ts    = 0.0
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  SIDEBAR
 # ══════════════════════════════════════════════════════════════════════════════
 with st.sidebar:
-    # Logo area
     st.markdown("""
     <div style="text-align:center; padding: 1rem 0 1.5rem;">
       <div style="font-family:'Space Grotesk',sans-serif; font-size:1.6rem; font-weight:700;
-                  background:linear-gradient(90deg,#a78bfa,#22d3ee);
+                  background:linear-gradient(90deg,#ff4ecd,#00f5d4,#c8ff00);
                   -webkit-background-clip:text; -webkit-text-fill-color:transparent;
                   background-clip:text;">⚡ FastGen</div>
-      <div style="color:#64748b; font-size:0.75rem; margin-top:0.2rem;">Phase 4 · LCM-LoRA Studio</div>
+      <div style="color:#7a5a8a; font-size:0.75rem; margin-top:0.2rem;">LCM-LoRA · AI Image Studio</div>
     </div>
     """, unsafe_allow_html=True)
 
     st.markdown('<div class="section-header">🔌 Backend</div>', unsafe_allow_html=True)
 
-    # Backend URL display
     backend_url = os.environ.get("FASTGEN_BACKEND_URL", "not set")
     st.markdown(f"""
     <div class="glass-card" style="padding:0.75rem 1rem;">
       <div class="card-label">Endpoint</div>
-      <div style="font-size:0.78rem; color:#94a3b8; word-break:break-all;">{backend_url}</div>
+      <div style="font-size:0.78rem; color:#b48ec0; word-break:break-all;">{backend_url}</div>
     </div>
     """, unsafe_allow_html=True)
 
-    # Health check
     now = time.time()
     if now - st.session_state.health_ts > 10:
         st.session_state.health = _check_backend()
@@ -392,8 +393,8 @@ with st.sidebar:
         </div>
         <div class="glass-card" style="padding:0.75rem 1rem;">
           <div class="card-label">GPU</div>
-          <div style="font-size:0.85rem; color:#f1f5f9; font-weight:500;">{gpu_name}</div>
-          <div style="font-size:0.75rem; color:#94a3b8;">{gpu_mem} GB VRAM</div>
+          <div style="font-size:0.85rem; color:#fdf0ff; font-weight:500;">{gpu_name}</div>
+          <div style="font-size:0.75rem; color:#b48ec0;">{gpu_mem} GB VRAM</div>
         </div>
         """, unsafe_allow_html=True)
     elif health and health.get("status") == "initializing":
@@ -413,9 +414,9 @@ with st.sidebar:
         "Pipeline",
         options=["baseline", "fastgen", "compare"],
         format_func=lambda x: {
-            "baseline": "🎨 Baseline  (SD 1.5 + DDIM, 30 steps)",
-            "fastgen":  "⚡ FastGen  (LCM-LoRA, 4 steps)",
-            "compare":  "⚖️ Compare Both",
+            "baseline": "Baseline",
+            "fastgen":  "FastGen",
+            "compare":  "Compare Both",
         }[x],
         index=1,
         label_visibility="collapsed",
@@ -425,9 +426,9 @@ with st.sidebar:
 
     st.markdown("---")
     st.markdown("""
-    <div style="color:#475569; font-size:0.72rem; line-height:1.6;">
-      <b style="color:#64748b;">Baseline</b> · SD 1.5 · DDIM · 30 steps · CFG 7.5<br>
-      <b style="color:#64748b;">FastGen</b> · SD 1.5 · LCM-LoRA · 4 steps · CFG 1.5
+    <div style="color:#5a3a6a; font-size:0.72rem; line-height:1.6;">
+      <b style="color:#7a5a8a;">Baseline</b> · SD 1.5 · DDIM · 30 steps · CFG 7.5<br>
+      <b style="color:#7a5a8a;">FastGen</b> · SD 1.5 · LCM-LoRA · 4 steps · CFG 1.5
     </div>
     """, unsafe_allow_html=True)
 
@@ -441,13 +442,12 @@ st.markdown("""
 <div class="hero-banner">
   <div class="hero-title">⚡ FastGen AI Image Studio</div>
   <div class="hero-sub">
-    Stable Diffusion 1.5 &nbsp;·&nbsp; LCM-LoRA acceleration &nbsp;·&nbsp;
-    Colab GPU inference &nbsp;·&nbsp; Phase 4
+    Stable Diffusion 1.5 &nbsp;·&nbsp; LCM-LoRA acceleration &nbsp;·&nbsp; Colab GPU inference
   </div>
   <div class="hero-badges">
-    <span class="badge badge-purple">SD 1.5</span>
-    <span class="badge badge-teal">LCM-LoRA</span>
-    <span class="badge badge-green">5.6× Speedup</span>
+    <span class="badge badge-pink">SD 1.5</span>
+    <span class="badge badge-cyan">LCM-LoRA</span>
+    <span class="badge badge-lime">5.6× Speedup</span>
   </div>
 </div>
 """, unsafe_allow_html=True)
@@ -456,12 +456,12 @@ st.markdown("""
 st.markdown('<div class="section-header">✍️ Prompt</div>', unsafe_allow_html=True)
 prompt = st.text_area(
     "prompt_input",
-    placeholder="A majestic golden dragon soaring above snow-capped mountains at sunset, cinematic lighting, 8k …",
+    placeholder="A neon-lit Miami skyline at sunset with palm trees, cinematic, 8k …",
     height=100,
     label_visibility="collapsed",
 )
 
-# ── Generate button ──
+# ── Generate button row ──
 col_btn, col_info = st.columns([1, 3])
 with col_btn:
     generate_clicked = st.button("✨ Generate", use_container_width=True)
@@ -472,30 +472,35 @@ with col_info:
         "compare":  "⚖️ Compare Both — runs pipelines sequentially",
     }
     st.markdown(
-        f'<div style="padding-top:0.6rem; color:#64748b; font-size:0.85rem;">{mode_labels[pipeline_choice]}</div>',
+        f'<div style="padding-top:0.6rem; color:#7a5a8a; font-size:0.85rem;">{mode_labels[pipeline_choice]}</div>',
         unsafe_allow_html=True,
     )
 
-# ── Action ────────────────────────────────────────────────────────────────────
+# ── Shimmer bar placeholder (shown only while generating) ──
+shimmer_slot = st.empty()
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  ACTION
+# ══════════════════════════════════════════════════════════════════════════════
 if generate_clicked:
     if not prompt.strip():
         st.warning("Please enter a prompt before generating.")
         st.stop()
-
     if not health or health.get("status") not in ("ok",):
         st.error("Backend is not reachable. Start the Colab backend first.")
         st.stop()
 
-    # Shimmer progress bar
-    st.markdown('<div class="shimmer-bar"></div>', unsafe_allow_html=True)
+    # Show shimmer while working
+    shimmer_slot.markdown('<div class="shimmer-bar"></div>', unsafe_allow_html=True)
 
     if pipeline_choice == "compare":
         with st.spinner("⚡ Running Baseline + FastGen on Colab GPU…"):
             try:
                 result = api_client.compare(prompt=prompt.strip(), seed=int(seed))
                 st.session_state.last_compare = result
-                st.session_state.last_result = None
+                st.session_state.last_result  = None
             except BackendError as e:
+                shimmer_slot.empty()
                 st.error(f"❌ {e}")
                 st.stop()
     else:
@@ -507,24 +512,28 @@ if generate_clicked:
                     pipeline=pipeline_choice,
                     seed=int(seed),
                 )
-                st.session_state.last_result = result
+                st.session_state.last_result  = result
                 st.session_state.last_compare = None
             except BackendError as e:
+                shimmer_slot.empty()
                 st.error(f"❌ {e}")
                 st.stop()
+
+    # Clear shimmer immediately after generation finishes
+    shimmer_slot.empty()
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 #  RESULTS — SINGLE
 # ══════════════════════════════════════════════════════════════════════════════
 if st.session_state.last_result:
-    res = st.session_state.last_result
-    img = api_client.b64_to_pil(res["image_b64"])
-    cfg = res["config"]
+    res     = st.session_state.last_result
+    img     = api_client.b64_to_pil(res["image_b64"])
+    cfg     = res["config"]
     elapsed = res["inference_time_seconds"]
     pl_name = res["pipeline"].capitalize()
 
-    st.markdown(f'<div class="section-header">🖼️ Result — {pl_name}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="section-header">Result — {pl_name}</div>', unsafe_allow_html=True)
 
     col_img, col_meta = st.columns([3, 2])
 
@@ -541,13 +550,13 @@ if st.session_state.last_result:
         </div>
         <div class="glass-card">
           <div class="card-label">Configuration</div>
-          <div style="font-size:0.82rem; color:#94a3b8; line-height:1.8;">
-            <b style="color:#f1f5f9;">Pipeline</b> &nbsp; {cfg['pipeline'] if 'pipeline' in cfg else res['pipeline']}<br>
-            <b style="color:#f1f5f9;">Scheduler</b> &nbsp; {cfg['scheduler']}<br>
-            <b style="color:#f1f5f9;">Steps</b> &nbsp; {cfg['steps']}<br>
-            <b style="color:#f1f5f9;">Guidance</b> &nbsp; {cfg['guidance_scale']}<br>
-            <b style="color:#f1f5f9;">Seed</b> &nbsp; {cfg['seed']}<br>
-            <b style="color:#f1f5f9;">Size</b> &nbsp; {cfg['image_width']}×{cfg['image_height']}
+          <div style="font-size:0.82rem; color:#b48ec0; line-height:1.8;">
+            <b style="color:#fdf0ff;">Pipeline</b> &nbsp; {res['pipeline']}<br>
+            <b style="color:#fdf0ff;">Scheduler</b> &nbsp; {cfg['scheduler']}<br>
+            <b style="color:#fdf0ff;">Steps</b> &nbsp; {cfg['steps']}<br>
+            <b style="color:#fdf0ff;">Guidance</b> &nbsp; {cfg['guidance_scale']}<br>
+            <b style="color:#fdf0ff;">Seed</b> &nbsp; {cfg['seed']}<br>
+            <b style="color:#fdf0ff;">Size</b> &nbsp; {cfg['image_width']}×{cfg['image_height']}
           </div>
         </div>
         """, unsafe_allow_html=True)
@@ -556,12 +565,10 @@ if st.session_state.last_result:
             st.markdown(f"""
             <div class="glass-card">
               <div class="card-label">LoRA Adapter</div>
-              <div style="font-size:0.78rem; color:#22d3ee; word-break:break-all;">{cfg['lora_adapter']}</div>
+              <div style="font-size:0.78rem; color:var(--cyan); word-break:break-all;">{cfg['lora_adapter']}</div>
             </div>
             """, unsafe_allow_html=True)
 
-        # Download button
-        import io as _io
         buf = _io.BytesIO()
         img.save(buf, format="PNG")
         st.download_button(
@@ -577,18 +584,16 @@ if st.session_state.last_result:
 #  RESULTS — COMPARE
 # ══════════════════════════════════════════════════════════════════════════════
 if st.session_state.last_compare:
-    cmp = st.session_state.last_compare
-
-    b_img  = api_client.b64_to_pil(cmp["baseline"]["image_b64"])
-    f_img  = api_client.b64_to_pil(cmp["fastgen"]["image_b64"])
-    b_time = cmp["baseline"]["inference_time_seconds"]
-    f_time = cmp["fastgen"]["inference_time_seconds"]
-    speedup = cmp["speedup"]
+    cmp       = st.session_state.last_compare
+    b_img     = api_client.b64_to_pil(cmp["baseline"]["image_b64"])
+    f_img     = api_client.b64_to_pil(cmp["fastgen"]["image_b64"])
+    b_time    = cmp["baseline"]["inference_time_seconds"]
+    f_time    = cmp["fastgen"]["inference_time_seconds"]
+    speedup   = cmp["speedup"]
     reduction = cmp["latency_reduction_percent"]
 
-    st.markdown('<div class="section-header">⚖️ Comparison Results</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-header">Comparison Results</div>', unsafe_allow_html=True)
 
-    # Speedup banner
     st.markdown(f"""
     <div class="speedup-box">
       <div class="speedup-number">{speedup:.2f}×</div>
@@ -596,11 +601,10 @@ if st.session_state.last_compare:
     </div>
     """, unsafe_allow_html=True)
 
-    # Side-by-side images
     col_b, col_f = st.columns(2)
 
     with col_b:
-        st.markdown('<span class="pipeline-label label-baseline">🎨 Baseline · DDIM · 30 steps</span>', unsafe_allow_html=True)
+        st.markdown('<span class="pipeline-label label-baseline">Baseline · DDIM · 30 steps</span>', unsafe_allow_html=True)
         st.markdown('<div class="img-reveal">', unsafe_allow_html=True)
         st.image(b_img, use_container_width=True)
         st.markdown('</div>', unsafe_allow_html=True)
@@ -610,65 +614,60 @@ if st.session_state.last_compare:
           <div class="metric-value">{b_time:.2f}<span class="metric-unit">s</span></div>
         </div>
         """, unsafe_allow_html=True)
-        import io as _io2
-        buf_b = _io2.BytesIO()
+        buf_b = _io.BytesIO()
         b_img.save(buf_b, format="PNG")
         st.download_button("⬇ Baseline PNG", data=buf_b.getvalue(),
                            file_name=f"baseline_seed{cmp['seed']}.png", mime="image/png",
                            use_container_width=True, key="dl_baseline")
 
     with col_f:
-        st.markdown('<span class="pipeline-label label-fastgen">⚡ FastGen · LCM-LoRA · 4 steps</span>', unsafe_allow_html=True)
+        st.markdown('<span class="pipeline-label label-fastgen">FastGen · LCM-LoRA · 4 steps</span>', unsafe_allow_html=True)
         st.markdown('<div class="img-reveal">', unsafe_allow_html=True)
         st.image(f_img, use_container_width=True)
         st.markdown('</div>', unsafe_allow_html=True)
         st.markdown(f"""
         <div class="glass-card" style="margin-top:0.5rem;">
           <div class="card-label">Inference Time</div>
-          <div class="metric-value" style="color:#22d3ee;">{f_time:.2f}<span class="metric-unit">s</span></div>
+          <div class="metric-value" style="color:var(--cyan);">{f_time:.2f}<span class="metric-unit">s</span></div>
         </div>
         """, unsafe_allow_html=True)
-        buf_f = _io2.BytesIO()
+        buf_f = _io.BytesIO()
         f_img.save(buf_f, format="PNG")
         st.download_button("⬇ FastGen PNG", data=buf_f.getvalue(),
                            file_name=f"fastgen_seed{cmp['seed']}.png", mime="image/png",
                            use_container_width=True, key="dl_fastgen")
 
-    # Latency bar chart
-    import io as _io3
-    st.markdown('<div class="section-header" style="margin-top:1.5rem;">📊 Latency Comparison</div>', unsafe_allow_html=True)
-
+    # ── Latency chart ──
+    st.markdown('<div class="section-header" style="margin-top:1.5rem;">Latency Comparison</div>', unsafe_allow_html=True)
     try:
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
-        import matplotlib.patches as mpatches
-        import numpy as np
 
-        fig, ax = plt.subplots(figsize=(7, 3.2))
-        fig.patch.set_facecolor("#13162a")
-        ax.set_facecolor("#13162a")
+        fig, ax = plt.subplots(figsize=(7, 3.0))
+        fig.patch.set_facecolor("#180030")
+        ax.set_facecolor("#180030")
 
-        pipelines = ["Baseline\n(DDIM, 30 steps)", "FastGen\n(LCM-LoRA, 4 steps)"]
-        times = [b_time, f_time]
-        colors = ["#6366f1", "#22d3ee"]
-        bars = ax.barh(pipelines, times, color=colors, height=0.45,
-                       edgecolor="none", zorder=3)
-
-        for bar, t in zip(bars, times):
+        bars = ax.barh(
+            ["Baseline\n(DDIM, 30 steps)", "FastGen\n(LCM-LoRA, 4 steps)"],
+            [b_time, f_time],
+            color=["#ff6b35", "#00f5d4"],
+            height=0.45, edgecolor="none", zorder=3,
+        )
+        for bar, t in zip(bars, [b_time, f_time]):
             ax.text(t + 0.05, bar.get_y() + bar.get_height() / 2,
                     f"{t:.2f}s", va="center", ha="left",
-                    color="#f1f5f9", fontsize=11, fontweight="bold")
+                    color="#fdf0ff", fontsize=11, fontweight="bold")
 
-        ax.set_xlabel("Seconds (lower is better)", color="#94a3b8", fontsize=9)
-        ax.tick_params(colors="#f1f5f9", labelsize=10)
+        ax.set_xlabel("Seconds (lower is better)", color="#b48ec0", fontsize=9)
+        ax.tick_params(colors="#fdf0ff", labelsize=10)
         ax.spines[:].set_visible(False)
-        ax.xaxis.grid(True, color="#1e293b", linewidth=0.8, zorder=0)
+        ax.xaxis.grid(True, color="#2a0040", linewidth=0.8, zorder=0)
         ax.set_axisbelow(True)
-        ax.set_xlim(0, max(times) * 1.25)
+        ax.set_xlim(0, max(b_time, f_time) * 1.25)
         plt.tight_layout()
 
-        buf_chart = _io3.BytesIO()
+        buf_chart = _io.BytesIO()
         plt.savefig(buf_chart, format="png", dpi=150, facecolor=fig.get_facecolor())
         plt.close(fig)
         buf_chart.seek(0)
@@ -680,10 +679,10 @@ if st.session_state.last_compare:
 # ── Empty state ──
 if not st.session_state.last_result and not st.session_state.last_compare and not generate_clicked:
     st.markdown("""
-    <div style="text-align:center; padding: 3rem 1rem; color: #334155;">
+    <div style="text-align:center; padding: 3rem 1rem; color: #3a1a4a;">
       <div style="font-size:4rem; margin-bottom:1rem;">🎨</div>
-      <div style="font-size:1.1rem; font-weight:500; color:#475569;">Enter a prompt and click Generate</div>
-      <div style="font-size:0.85rem; margin-top:0.5rem;">
+      <div style="font-size:1.1rem; font-weight:500; color:#5a3a6a;">Enter a prompt and click Generate</div>
+      <div style="font-size:0.85rem; margin-top:0.5rem; color:#3a1a4a;">
         Your generated image will appear here
       </div>
     </div>
