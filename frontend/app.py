@@ -368,7 +368,8 @@ with st.sidebar:
 
     st.markdown('<div class="section-header">🔌 Backend</div>', unsafe_allow_html=True)
 
-    backend_url = os.environ.get("FASTGEN_BACKEND_URL", "not set")
+    api_client.reload_env()
+    backend_url = api_client.get_backend_url()
     st.markdown(f"""
     <div class="glass-card" style="padding:0.75rem 1rem;">
       <div class="card-label">Endpoint</div>

@@ -16,10 +16,21 @@ from typing import Any, Optional
 import requests
 from PIL import Image
 
-# ── Configuration from environment ────────────────────────────────────────────
-_BACKEND_URL = os.environ.get("FASTGEN_BACKEND_URL", "").rstrip("/")
-_API_KEY = os.environ.get("FASTGEN_API_KEY", "")
-_TIMEOUT_HEALTH = 8          # seconds — health check
+# ── Configuration from environment / Streamlit Secrets ────────────────────────
+def _get_config(key: str) -> str:
+    val = os.environ.get(key, "")
+    if val:
+        return val
+    try:
+        import streamlit as st
+        return str(st.secrets.get(key, ""))
+    except Exception:
+        return ""
+
+
+_BACKEND_URL = _get_config("FASTGEN_BACKEND_URL").rstrip("/")
+_API_KEY = _get_config("FASTGEN_API_KEY")
+_TIMEOUT_HEALTH = 45         # seconds — allows serverless GPU cold start
 _TIMEOUT_GENERATE = 300      # seconds — single image (baseline can take ~5-15s)
 _TIMEOUT_COMPARE = 600       # seconds — both pipelines sequentially
 
@@ -132,9 +143,14 @@ def b64_to_pil(b64_string: str) -> Image.Image:
 
 def reload_env() -> None:
     """
-    Re-read FASTGEN_BACKEND_URL and FASTGEN_API_KEY from the process
-    environment (useful after the user updates .env at runtime).
+    Re-read FASTGEN_BACKEND_URL and FASTGEN_API_KEY from environment or
+    Streamlit Secrets.
     """
     global _BACKEND_URL, _API_KEY
-    _BACKEND_URL = os.environ.get("FASTGEN_BACKEND_URL", "").rstrip("/")
-    _API_KEY = os.environ.get("FASTGEN_API_KEY", "")
+    _BACKEND_URL = _get_config("FASTGEN_BACKEND_URL").rstrip("/")
+    _API_KEY = _get_config("FASTGEN_API_KEY")
+
+
+def get_backend_url() -> str:
+    """Return the configured backend URL, or 'not set'."""
+    return _BACKEND_URL or "not set"
