@@ -67,6 +67,32 @@ class CompareResponse(BaseModel):
     latency_reduction_percent: float
 
 
+class DraftsRequest(BaseModel):
+    prompt: str = Field(..., min_length=1, max_length=1000)
+    seed: int = Field(42, ge=0, le=2**32 - 1)
+    count: int = Field(4, ge=2, le=6)
+
+    @field_validator("prompt")
+    @classmethod
+    def prompt_not_blank(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("prompt must not be blank")
+        return stripped
+
+
+class DraftItem(BaseModel):
+    seed: int
+    image_b64: str
+    inference_time_seconds: float
+
+
+class DraftsResponse(BaseModel):
+    prompt: str
+    drafts: list[DraftItem]
+    total_inference_time_seconds: float
+
+
 class HealthResponse(BaseModel):
     status: str
     gpu_available: bool

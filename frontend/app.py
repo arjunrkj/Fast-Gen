@@ -348,6 +348,8 @@ def _check_backend() -> dict | None:
 # ══════════════════════════════════════════════════════════════════════════════
 if "last_result"  not in st.session_state: st.session_state.last_result  = None
 if "last_compare" not in st.session_state: st.session_state.last_compare = None
+if "last_drafts"  not in st.session_state: st.session_state.last_drafts  = None
+if "last_refined" not in st.session_state: st.session_state.last_refined = None
 if "health"       not in st.session_state: st.session_state.health       = None
 if "health_ts"    not in st.session_state: st.session_state.health_ts    = 0.0
 
@@ -412,11 +414,12 @@ with st.sidebar:
 
     pipeline_choice = st.radio(
         "Pipeline",
-        options=["baseline", "fastgen", "compare"],
+        options=["baseline", "fastgen", "compare", "hybrid"],
         format_func=lambda x: {
             "baseline": "Baseline",
             "fastgen":  "FastGen",
             "compare":  "Compare Both",
+            "hybrid":   "Hybrid (Draft & Refine)",
         }[x],
         index=1,
         label_visibility="collapsed",
@@ -470,6 +473,7 @@ with col_info:
         "baseline": "🎨 Baseline — 30 inference steps via DDIM",
         "fastgen":  "⚡ FastGen — 4 inference steps via LCM-LoRA",
         "compare":  "⚖️ Compare Both — runs pipelines sequentially",
+        "hybrid":   "⚡ Hybrid — 4 rapid FastGen drafts, then refine your favorite with Baseline",
     }
     st.markdown(
         f'<div style="padding-top:0.6rem; color:#7a5a8a; font-size:0.85rem;">{mode_labels[pipeline_choice]}</div>',
@@ -499,6 +503,24 @@ if generate_clicked:
                 result = api_client.compare(prompt=prompt.strip(), seed=int(seed))
                 st.session_state.last_compare = result
                 st.session_state.last_result  = None
+                st.session_state.last_drafts  = None
+                st.session_state.last_refined = None
+            except BackendError as e:
+                shimmer_slot.empty()
+                st.error(f"❌ {e}")
+                st.stop()
+    elif pipeline_choice == "hybrid":
+        with st.spinner("⚡ Generating 4 rapid FastGen drafts…"):
+            try:
+                result = api_client.generate_drafts(
+                    prompt=prompt.strip(),
+                    seed=int(seed),
+                    count=4,
+                )
+                st.session_state.last_drafts  = result
+                st.session_state.last_refined = None
+                st.session_state.last_result  = None
+                st.session_state.last_compare = None
             except BackendError as e:
                 shimmer_slot.empty()
                 st.error(f"❌ {e}")
@@ -514,6 +536,8 @@ if generate_clicked:
                 )
                 st.session_state.last_result  = result
                 st.session_state.last_compare = None
+                st.session_state.last_drafts  = None
+                st.session_state.last_refined = None
             except BackendError as e:
                 shimmer_slot.empty()
                 st.error(f"❌ {e}")
@@ -676,8 +700,99 @@ if st.session_state.last_compare:
         st.info(f"Baseline: {b_time:.2f}s  |  FastGen: {f_time:.2f}s  |  Speedup: {speedup:.2f}×")
 
 
+# ══════════════════════════════════════════════════════════════════════════════
+#  RESULTS — HYBRID (DRAFT & REFINE)
+# ══════════════════════════════════════════════════════════════════════════════
+if st.session_state.last_drafts:
+    draft_data = st.session_state.last_drafts
+    draft_list = draft_data["drafts"]
+    total_draft_time = draft_data["total_inference_time_seconds"]
+
+    st.markdown('<div class="section-header">Hybrid Drafts — FastGen (4 steps)</div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div style="color:#b48ec0; font-size:0.88rem; margin-bottom:1rem;">'
+        f'Generated <b>{len(draft_list)} drafts</b> in <b>{total_draft_time:.2f}s</b> total. '
+        f'Pick a composition below to refine with Baseline (30 steps).'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    cols = st.columns(len(draft_list))
+    for idx, item in enumerate(draft_list):
+        d_img = api_client.b64_to_pil(item["image_b64"])
+        d_seed = item["seed"]
+        d_time = item["inference_time_seconds"]
+        with cols[idx]:
+            st.markdown('<div class="img-reveal">', unsafe_allow_html=True)
+            st.image(d_img, use_container_width=True)
+            st.markdown('</div>', unsafe_allow_html=True)
+            st.caption(f"Seed {d_seed} · {d_time:.2f}s")
+            if st.button(f"Refine Seed {d_seed}", key=f"refine_{d_seed}", use_container_width=True):
+                with st.spinner(f"Refining seed {d_seed} with Baseline (30 steps)…"):
+                    try:
+                        refined = api_client.generate(
+                            prompt=draft_data["prompt"],
+                            pipeline="baseline",
+                            seed=int(d_seed),
+                        )
+                        st.session_state.last_refined = {
+                            "seed": d_seed,
+                            "draft_b64": item["image_b64"],
+                            "draft_time": d_time,
+                            "baseline": refined,
+                        }
+                    except BackendError as e:
+                        st.error(f"❌ {e}")
+
+if st.session_state.last_refined:
+    ref = st.session_state.last_refined
+    d_img = api_client.b64_to_pil(ref["draft_b64"])
+    r_img = api_client.b64_to_pil(ref["baseline"]["image_b64"])
+    d_time = ref["draft_time"]
+    r_time = ref["baseline"]["inference_time_seconds"]
+    r_seed = ref["seed"]
+
+    st.markdown(f'<div class="section-header" style="margin-top:1.5rem;">Refined Result — Seed {r_seed}</div>', unsafe_allow_html=True)
+    col_d, col_r = st.columns(2)
+    with col_d:
+        st.markdown('<span class="pipeline-label label-fastgen">FastGen Draft · 4 steps</span>', unsafe_allow_html=True)
+        st.image(d_img, use_container_width=True)
+        st.markdown(f"""
+        <div class="glass-card" style="margin-top:0.5rem;">
+          <div class="card-label">Draft Time</div>
+          <div class="metric-value" style="color:var(--cyan);">{d_time:.2f}<span class="metric-unit">s</span></div>
+        </div>
+        """, unsafe_allow_html=True)
+    with col_r:
+        st.markdown('<span class="pipeline-label label-baseline">Baseline Refined · 30 steps</span>', unsafe_allow_html=True)
+        st.markdown('<div class="img-reveal">', unsafe_allow_html=True)
+        st.image(r_img, use_container_width=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+        st.markdown(f"""
+        <div class="glass-card" style="margin-top:0.5rem;">
+          <div class="card-label">Refinement Time</div>
+          <div class="metric-value">{r_time:.2f}<span class="metric-unit">s</span></div>
+        </div>
+        """, unsafe_allow_html=True)
+        buf_r = _io.BytesIO()
+        r_img.save(buf_r, format="PNG")
+        st.download_button(
+            "⬇ Refined PNG",
+            data=buf_r.getvalue(),
+            file_name=f"refined_seed{r_seed}.png",
+            mime="image/png",
+            use_container_width=True,
+            key="dl_refined",
+        )
+
+
 # ── Empty state ──
-if not st.session_state.last_result and not st.session_state.last_compare and not generate_clicked:
+if (
+    not st.session_state.last_result
+    and not st.session_state.last_compare
+    and not st.session_state.last_drafts
+    and not generate_clicked
+):
     st.markdown("""
     <div style="text-align:center; padding: 3rem 1rem; color: #3a1a4a;">
       <div style="font-size:4rem; margin-bottom:1rem;">🎨</div>

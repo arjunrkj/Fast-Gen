@@ -130,6 +130,36 @@ def b64_to_pil(b64_string: str) -> Image.Image:
     return Image.open(io.BytesIO(base64.b64decode(b64_string)))
 
 
+def generate_drafts(
+    prompt: str,
+    seed: int,
+    count: int = 4,
+) -> dict[str, Any]:
+    """
+    Call POST /drafts. Returns multiple rapid FastGen drafts across seeds.
+    Raises BackendError on failure.
+    """
+    try:
+        resp = requests.post(
+            f"{_base_url()}/drafts",
+            headers=_headers(),
+            json={"prompt": prompt, "seed": seed, "count": count},
+            timeout=_TIMEOUT_GENERATE,
+        )
+        resp.raise_for_status()
+        return resp.json()
+    except requests.exceptions.ConnectionError as exc:
+        raise BackendError(f"Cannot reach backend at {_base_url()}") from exc
+    except requests.exceptions.Timeout:
+        raise BackendError("Draft generation timed out.")
+    except requests.exceptions.HTTPError as exc:
+        try:
+            detail = exc.response.json().get("detail", exc.response.text)
+        except Exception:
+            detail = exc.response.text
+        raise BackendError(f"Backend error ({exc.response.status_code}): {detail}") from exc
+
+
 def reload_env() -> None:
     """
     Re-read FASTGEN_BACKEND_URL and FASTGEN_API_KEY from the process

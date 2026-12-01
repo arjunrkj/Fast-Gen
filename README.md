@@ -7,6 +7,16 @@ Distributed text-to-image application comparing **Stable Diffusion 1.5 (DDIM, 30
 
 ---
 
+## Hybrid Draft & Refine Workflow
+
+Standard diffusion forces users to wait 30 steps (~5 seconds per image) on every trial-and-error prompt or random seed, wasting GPU compute on discarded compositions.
+
+FastGen introduces a **two-stage Hybrid Draft & Refine** mode:
+1. **Rapid Drafting:** Uses FastGen (4-step LCM-LoRA) to generate 4 candidate compositions across consecutive seeds in ~3 seconds total instead of ~19 seconds.
+2. **Selective Refinement:** Runs the 30-step DDIM Baseline only on the user's chosen winning seed, combining fast creative exploration with full-detail output.
+
+---
+
 ## Project Structure
 
 ```
@@ -75,3 +85,4 @@ Open http://localhost:8501 in your browser.
 - `GET /health` — Backend readiness and GPU information.
 - `POST /generate` — Generate an image using `baseline` or `fastgen` (requires `X-API-Key` header).
 - `POST /compare` — Run both pipelines sequentially with the same prompt and seed (requires `X-API-Key` header).
+- `POST /drafts` — Generate multiple rapid FastGen drafts across consecutive seeds for Hybrid Draft & Refine mode (requires `X-API-Key` header).

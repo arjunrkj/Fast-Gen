@@ -37,6 +37,9 @@ from model_loader import (
 from schemas import (
     CompareRequest,
     CompareResponse,
+    DraftItem,
+    DraftsRequest,
+    DraftsResponse,
     GenerateRequest,
     GenerateResponse,
     HealthResponse,
@@ -172,4 +175,40 @@ async def compare(
         fastgen=fastgen_result,
         speedup=speedup,
         latency_reduction_percent=reduction,
+    )
+
+
+@app.post("/drafts", response_model=DraftsResponse, tags=["Inference"])
+async def drafts(
+    request: DraftsRequest,
+    _key: str = Depends(_require_api_key),
+) -> DraftsResponse:
+    """Generate multiple rapid FastGen drafts across consecutive seeds."""
+    if not pipelines_ready():
+        raise HTTPException(
+            status_code=503,
+            detail="Models are still initializing. Retry in a moment.",
+        )
+
+    items: list[DraftItem] = []
+    total_time = 0.0
+    try:
+        for i in range(request.count):
+            seed_i = (request.seed + i) % (2**32)
+            res = generate_image("fastgen", request.prompt, seed_i)
+            total_time += res.inference_time_seconds
+            items.append(
+                DraftItem(
+                    seed=seed_i,
+                    image_b64=res.image_b64,
+                    inference_time_seconds=res.inference_time_seconds,
+                )
+            )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    return DraftsResponse(
+        prompt=request.prompt,
+        drafts=items,
+        total_inference_time_seconds=round(total_time, 4),
     )
